@@ -1,9 +1,14 @@
-# Docker image archives
+# Multica offline rootfs bundle (air-gapped Windows / WSL1)
 
-This repository holds split `docker save` archives (<100 MB parts) for local/offline transfer.
+Flat `docker export` rootfs tars (NOT `docker save`) for Multica self-hosting without Docker/VMs:
 
-## Contents
+- `rootfs/multica_server_local.rootfs.tar` — Go backend (`/app/server` static, `/app/migrate`, `/app/migrations`)
+- `rootfs/multica_web_local.rootfs.tar` — Next.js standalone web UI + Node 22
+- `rootfs/pgvector_pgvector_pg17.rootfs.tar` — PostgreSQL 17 + pgvector 1.0.0
 
-- [`pgvector/`](pgvector/) — `pgvector/pgvector:pg17` (PostgreSQL 17 + pgvector), used by Multica self-hosting (`pgvector/pgvector:pg17`).
+Parts are split into <=90 MiB chunks for GitHub; reassemble with `rootfs/reassemble.ps1`
+(or `rootfs/reassemble.sh`) and verify with `rootfs/SHA256SUMS`. Full details and
+acceptance-check results: [`MANIFEST.txt`](MANIFEST.txt).
 
-Previous Multica server/web image archives were removed from the latest tree (they remain in git history).
+Important: unpack the rootfs tars inside a Linux filesystem (WSL1 `/...`), not on NTFS
+(`C:\...`), otherwise symlinks are lost.

@@ -1,0 +1,88 @@
+OFFLINE BUNDLE: Multica for air-gapped Windows 10 x64 (WSL1, no VT-x / no Docker)
+===============================================================================
+Built from multica-ai/multica (main) and pgvector/pgvector:pg17 on 2026-12-24.
+All three artifacts are FLAT rootfs tars produced by `docker export` (NOT `docker save`),
+so they can be unpacked into a Linux root filesystem under WSL1 without a VM.
+All symlinks are preserved (server: 825, web: 375, pgvector: 839).
+Member names carry the exact `./` prefix expected by the acceptance checks.
+Do NOT unpack these tars onto NTFS (C:\...) — symlinks would be lost; unpack inside
+the Linux filesystem of WSL1 (or a Linux VM/WSL2), e.g. under `/opt/multica/rootfs/`.
+
+REQUIRED FILES (fixed names, `rootfs/` directory):
+  rootfs/multica_server_local.rootfs.tar    165130240 bytes
+    SHA256 24f377615c51502184282325a2aea47815ba7c4ee1e2b22df43018fff7185f9c
+    Image: multica-server:local (ID 59b73da03d4a), built with Dockerfile
+    Contains: /app/server (statically linked), /app/migrate, /app/migrations, /app/entrypoint.sh
+
+  rootfs/multica_web_local.rootfs.tar       274380800 bytes
+    SHA256 e80dc7ceb38953f60df7b7ef2e2bbc33ebe904788a3ed2bdeb0cffefd9fa253e
+    Image: multica-web:local (ID f80c6ac8d153), built with Dockerfile.web
+    Contains: /app/apps/web/server.js (Next.js 16.4.5 standalone), /usr/local/bin/node (22.23.4)
+
+  rootfs/pgvector_pgvector_pg17.rootfs.tar  474542080 bytes
+    SHA256 83f6e5849c954a5bbf861327d23f60f949f33af7f79f6bed9d493d180485430e
+    Image: pgvector/pgvector:pg17 (ID 25a59eecd5c6, digest
+           sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061)
+    Contains: PostgreSQL 17, pgvector 1.0.0 extension (vector.control, vector--*.sql)
+
+GitHub splits every rootfs tar into <=90 MiB parts (repo `nowoox/hw`, directory `rootfs/`).
+SHA256SUMS in rootfs/ lists the SHA-256 of each part AND of each reassembled rootfs tar.
+
+REASSEMBLE (run on a machine with internet, then transfer the 3 rootfs tars to the
+air-gapped host; PowerShell 5.1):
+  foreach ($base in "multica_server_local","multica_web_local","pgvector_pgvector_pg17") {
+    $out = "rootfs\$base.rootfs.tar"
+    $fs = [System.IO.File]::OpenWrite($out)
+    try {
+      Get-ChildItem "rootfs\$base.rootfs.tar.part*" | Sort-Object Name | ForEach-Object {
+        $b = [System.IO.File]::ReadAllBytes($_.FullName)
+        $fs.Write($b, 0, $b.Length)
+      }
+    } finally { $fs.Close() }
+  }
+  cd rootfs; Get-FileHash -Algorithm SHA256 *.rootfs.tar
+
+Bash equivalent:
+  for b in multica_server_local multica_web_local pgvector_pgvector_pg17; do
+    cat rootfs/$b.rootfs.tar.part* > rootfs/$b.rootfs.tar
+  done
+  (cd rootfs && sha256sum -c SHA256SUMS)
+
+SELF-CHECK RESULTS (all green, exact commands from the spec):
+  [OK] tar tf rootfs/multica_server_local.rootfs.tar | grep -E '^\./app/(server|migrate)$'
+       -> ./app/migrate, ./app/server
+  [OK] tar tf rootfs/multica_server_local.rootfs.tar | grep -E '^\./app/migrations/' | head -1
+       -> ./app/migrations/001_init.down.sql
+  [OK] tar tf rootfs/multica_web_local.rootfs.tar | grep -E '^\./app/apps/web/server\.js$'
+       -> ./app/apps/web/server.js
+  [OK] tar tf rootfs/multica_web_local.rootfs.tar | grep -E '^\./usr/local/bin/node$'
+       -> ./usr/local/bin/node
+  [OK] tar tf rootfs/pgvector_pgvector_pg17.rootfs.tar | grep -E '^\./usr/(lib/postgresql|local/bin/postgres)' | head -3
+       -> ./usr/lib/postgresql/, ./usr/lib/postgresql/17/, ./usr/lib/postgresql/17/bin/
+  [OK] tar tf rootfs/pgvector_pgvector_pg17.rootfs.tar | grep -E 'vector\.control$|vector--.*\.sql$' | head -3
+       -> ./usr/share/postgresql/17/extension/vector--0.1.0--0.1.1.sql, ...
+
+STATIC SERVER CHECK:
+  docker run --rm --entrypoint sh multica-server:local -c 'ldd /app/server'
+  -> /lib/ld-musl-x86_64.so.1: /app/server: Not a valid dynamic program
+     (CGO_ENABLED=0, statically linked; no C toolchain/glibc needed under WSL1)
+
+FUNCTIONAL SMOKE CHECK (done in Docker before export):
+  - pgvector/pgvector:pg17: CREATE EXTENSION IF NOT EXISTS vector; -> CREATE EXTENSION
+    SELECT extname, extversion FROM pg_extension; -> vector | 1.0.0
+  - multica-server:local with DATABASE_URL to pgvector + JWT_SECRET:
+    migrations applied, GET /health -> {"status":"ok",...}
+  - multica-web:local with REMOTE_API_URL=http://backend:8080:
+    Next.js ready, GET / -> HTTP/1.1 200 OK
+
+SOURCE BUILD COMMANDS (reproducibility):
+  git clone --depth 1 https://github.com/multica-ai/multica.git
+  docker build -f Dockerfile     -t multica-server:local .
+  docker build -f Dockerfile.web -t multica-web:local .
+  docker pull pgvector/pgvector:pg17
+  for img in multica-server:local multica-web:local pgvector/pgvector:pg17; do
+    name=$(echo "$img" | tr ':/' '__')
+    id=$(docker create "$img")
+    docker export "$id" -o "rootfs/$name.rootfs.tar"
+    docker rm "$id" >/dev/null
+  done
