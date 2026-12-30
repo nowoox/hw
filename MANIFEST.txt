@@ -16,7 +16,7 @@ REQUIRED FILES (fixed names, `rootfs/` directory):
     SHA256 24f377615c51502184282325a2aea47815ba7c4ee1e2b22df43018fff7185f9c
     Image: multica-server:local (ID 59b73da03d4a), built with Dockerfile
     Contains: /app/server (statically linked), /app/migrate, /app/migrations, /app/entrypoint.sh
-    Muslник: multica-server is a static musl/alpine build (CGO_ENABLED=0).
+    Musl note: multica-server is a static musl/alpine build (CGO_ENABLED=0).
 
   rootfs/multica_web_local.rootfs.tar       274380800 bytes
     SHA256 e80dc7ceb38953f60df7b7ef2e2bbc33ebe904788a3ed2bdeb0cffefd9fa253e
@@ -46,7 +46,7 @@ REQUIRED FILES (fixed names, `rootfs/` directory):
           && ln -sf /usr/bin/initdb /usr/lib/postgresql/bin/initdb
       ENV PGDATA=/var/lib/postgresql/data
     Contains: PostgreSQL 16.14 on x86_64-alpine-linux-musl, /usr/bin/postgres,
-    /usr/bin/initdb, pgvector 0.8.0 (us/share/postgresql16/extension/vector.control +
+    /usr/bin/initdb, pgvector 0.8.0 (/usr/share/postgresql16/extension/vector.control +
     vector--*.sql), /lib/ld-musl-x86_64.so.1 loader (no glibc anywhere).
     Verified: initdb ran clean, `postgres` started and "database system is ready to
     accept connections", `CREATE EXTENSION IF NOT EXISTS vector;` -> CREATE EXTENSION
