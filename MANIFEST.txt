@@ -1,43 +1,29 @@
-OFFLINE BUNDLE: Multica for air-gapped Windows 10 x64 (WSL1, no VT-x / no Docker)
-===============================================================================
-Built from multica-ai/multica (main) and pgvector/pgvector:pg17 on 2026-12-24,
-plus multica-pg-alpine:local (PostgreSQL 16.14 + pgvector 0.8.0, built on Alpine
-3.20 / musl) on 2026-12-30. All artifacts are FLAT rootfs tars produced by
-`docker export` (NOT `docker save`), so they can be unpacked into a Linux root
-filesystem under WSL1 without a VM.
-All symlinks are preserved (server: 825, web: 375, pgvector-debian: 839,
-pg-alpine: 1069).
-Member names carry the exact `./` prefix expected by the acceptance checks.
-Do NOT unpack these tars onto NTFS (C:\...) — symlinks would be lost; unpack inside
+OFFLINE BUNDLE: Multica base (PostgreSQL on musl/Alpine) for air-gapped Windows 10 x64 (WSL1, no VT-x / no Docker)
+================================================================================
+Status on 2026-12-31: the repo now carries ONLY the WSL1-usable base image:
+  rootfs/pg_alpine.rootfs.tar  — PostgreSQL 16.14 + pgvector 0.8.0, Alpine 3.20/musl
+Everything else (multica_server_local.rootfs.tar, multica_web_local.rootfs.tar —
+the Go backend and the Node web UI, already verified working under WSL1 — and the
+Debian/glibc pgvector_pgvector_pg17 rootfs that is NOT usable under WSL1
+(initdb spins at 100% CPU)) has been REMOVED from the repo tree. The receiving
+side already has those artifacts ("всё остальное уже есть на приёмке"); they are
+kept only in git history.
+
+The artifact below is a FLAT rootfs tar produced by `docker export` (NOT `docker
+save`), so it can be unpacked into a Linux root filesystem under WSL1 without a
+VM. All symlinks are preserved (1069). Member names carry the exact `./` prefix
+expected by the acceptance checks.
+Do NOT unpack this tar onto NTFS (C:\...) — symlinks would be lost; unpack inside
 the Linux filesystem of WSL1 (or a Linux VM/WSL2), e.g. under `/opt/multica/rootfs/`.
 
-REQUIRED FILES (fixed names, `rootfs/` directory):
-  rootfs/multica_server_local.rootfs.tar    165130240 bytes
-    SHA256 24f377615c51502184282325a2aea47815ba7c4ee1e2b22df43018fff7185f9c
-    Image: multica-server:local (ID 59b73da03d4a), built with Dockerfile
-    Contains: /app/server (statically linked), /app/migrate, /app/migrations, /app/entrypoint.sh
-    Musl note: multica-server is a static musl/alpine build (CGO_ENABLED=0).
-
-  rootfs/multica_web_local.rootfs.tar       274380800 bytes
-    SHA256 e80dc7ceb38953f60df7b7ef2e2bbc33ebe904788a3ed2bdeb0cffefd9fa253e
-    Image: multica-web:local (ID f80c6ac8d153), built with Dockerfile.web
-    Contains: /app/apps/web/server.js (Next.js 16.4.5 standalone), /usr/local/bin/node (22.23.4)
-    Node inside the web image is musl/Alpine (runs under WSL1 via musl-loader).
-
-  rootfs/pgvector_pgvector_pg17.rootfs.tar  474542080 bytes
-    SHA256 83f6e5849c954a5bbf861327d23f60f949f33af7f79f6bed9d493d180485430e
-    Image: pgvector/pgvector:pg17 (ID 25a59eecd5c6, digest
-           sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061)
-    Contains: PostgreSQL 17, pgvector 1.0.0 extension (vector.control, vector--*.sql)
-    NOTE: this image is Debian/glibc — kept for reference/matches original docker-compose,
-    but it is NOT usable under WSL1 (initdb spins at 100% CPU). The WSL1-usable база is:
-
-  rootfs/pg_alpine.rootfs.tar               594012160 bytes
+REQUIRED FILE (fixed name, `rootfs/` directory):
+  rootfs/pg_alpine.rootfs.tar                594012160 bytes
     SHA256 31bc40dc4d2f8ce456a5fa95a765902e5ba65c1a1cbba8185b09dc35cb7a36e7
     Image: multica-pg-alpine:local (ID 8d657fab59fd), built on alpine:3.20 / musl
-    Built (вариант B, т.к. у pgvector/pgvector нет alpine-тегов):
+    Built (variant B — pgvector/pgvector has no alpine tags in Docker Hub):
       FROM alpine:3.20
-      RUN apk add --no-cache postgresql16 postgresql16-client postgresql16-dev build-base git \
+      RUN apk add --no-cache postgresql16 postgresql16-client postgresql16-dev \
+              build-base git \
           && git clone --branch v0.8.0 --depth 1 https://github.com/pgvector/pgvector.git /tmp/pgvector \
           && cd /tmp/pgvector && make && make install \
           && apk del build-base git && rm -rf /tmp/pgvector \
@@ -46,58 +32,44 @@ REQUIRED FILES (fixed names, `rootfs/` directory):
           && ln -sf /usr/bin/initdb /usr/lib/postgresql/bin/initdb
       ENV PGDATA=/var/lib/postgresql/data
     Contains: PostgreSQL 16.14 on x86_64-alpine-linux-musl, /usr/bin/postgres,
-    /usr/bin/initdb, pgvector 0.8.0 (/usr/share/postgresql16/extension/vector.control +
-    vector--*.sql), /lib/ld-musl-x86_64.so.1 loader (no glibc anywhere).
+    /usr/bin/initdb, pgvector 0.8.0 (/usr/share/postgresql16/extension/vector.control
+    + vector--*.sql), /lib/ld-musl-x86_64.so.1 loader (no glibc anywhere).
     Verified: initdb ran clean, `postgres` started and "database system is ready to
     accept connections", `CREATE EXTENSION IF NOT EXISTS vector;` -> CREATE EXTENSION
     (vector 0.8.0).
 
-GitHub splits every rootfs tar into <=90 MiB parts (repo `nowoox/hw`, directory `rootfs/`).
-SHA256SUMS in rootfs/ lists the SHA-256 of each part AND of each reassembled rootfs tar.
+Split: GitHub caps single files at 100 MB, so the tar is split into <=90 MiB parts
+(repo `nowoox/hw`, directory `rootfs/`). SHA256SUMS in rootfs/ lists the SHA-256
+of each part AND of the reassembled rootfs tar.
 
-REASSEMBLE (run on a machine with internet, then transfer the rootfs tars to the
+REASSEMBLE (run on a machine with internet, then transfer the rootfs tar to the
 air-gapped host; PowerShell 5.1):
-  foreach ($base in "multica_server_local","multica_web_local","pgvector_pgvector_pg17","pg_alpine") {
-    $out = "rootfs\$base.rootfs.tar"
-    $fs = [System.IO.File]::OpenWrite($out)
-    try {
-      Get-ChildItem "rootfs\$base.rootfs.tar.part*" | Sort-Object Name | ForEach-Object {
-        $b = [System.IO.File]::ReadAllBytes($_.FullName)
-        $fs.Write($b, 0, $b.Length)
-      }
-    } finally { $fs.Close() }
-  }
-  cd rootfs; Get-FileHash -Algorithm SHA256 *.rootfs.tar
+  $out = "rootfs\pg_alpine.rootfs.tar"
+  $fs = [System.IO.File]::OpenWrite($out)
+  try {
+    Get-ChildItem "rootfs\pg_alpine.rootfs.tar.part*" | Sort-Object Name | ForEach-Object {
+      $b = [System.IO.File]::ReadAllBytes($_.FullName)
+      $fs.Write($b, 0, $b.Length)
+    }
+  } finally { $fs.Close() }
+  cd rootfs; Get-FileHash -Algorithm SHA256 pg_alpine.rootfs.tar
+
+Or just run `rootfs\reassemble.ps1` from the repo root (obsolete helper names
+multica_server_local/multica_web_local/pgvector_pgvector_pg17 were removed).
 
 Bash equivalent:
-  for b in multica_server_local multica_web_local pgvector_pgvector_pg17 pg_alpine; do
-    cat rootfs/$b.rootfs.tar.part* > rootfs/$b.rootfs.tar
-  done
+  cat rootfs/pg_alpine.rootfs.tar.part* > rootfs/pg_alpine.rootfs.tar
   (cd rootfs && sha256sum -c SHA256SUMS)
 
-SELF-CHECK RESULTS (all green, exact commands from the spec):
-  [OK] tar tf rootfs/multica_server_local.rootfs.tar | grep -E '^\./app/(server|migrate)$'
-       -> ./app/migrate, ./app/server
-  [OK] tar tf rootfs/multica_server_local.rootfs.tar | grep -E '^\./app/migrations/' | head -1
-       -> ./app/migrations/001_init.down.sql
-  [OK] tar tf rootfs/multica_web_local.rootfs.tar | grep -E '^\./app/apps/web/server\.js$'
-       -> ./app/apps/web/server.js
-  [OK] tar tf rootfs/multica_web_local.rootfs.tar | grep -E '^\./usr/local/bin/node$'
-       -> ./usr/local/bin/node
-  [OK] tar tf rootfs/pgvector_pgvector_pg17.rootfs.tar | grep -E '^\./usr/(lib/postgresql|local/bin/postgres)' | head -3
-       -> ./usr/lib/postgresql/, ./usr/lib/postgresql/17/, ./usr/lib/postgresql/17/bin/
-  [OK] tar tf rootfs/pgvector_pgvector_pg17.rootfs.tar | grep -E 'vector\.control$|vector--.*\.sql$' | head -3
-       -> ./usr/share/postgresql/17/extension/vector--0.1.0--0.1.1.sql, ...
-
-PG-ALPINE SELF-CHECK RESULTS (green, exact commands from the 2026-12-30 spec):
+SELF-CHECK RESULTS (all green, exact commands from the 2026-12-30 spec):
   [OK] tar tf rootfs/pg_alpine.rootfs.tar | grep -qx '\./manifest.json' && echo "ПЛОХО: docker save" || echo "ok: rootfs"
-       -> ok: rootfs (no manifest.json — genuinely a docker export, not docker save)
+       -> ok: rootfs (no manifest.json — genuinely a docker export, not docker save/OCI layout)
   [OK] tar tf rootfs/pg_alpine.rootfs.tar | grep -E '/bin/(postgres|initdb)$'
        -> ./usr/bin/initdb, ./usr/bin/postgres, ./usr/lib/postgresql/bin/initdb,
           ./usr/lib/postgresql/bin/postgres
   [OK] tar tf rootfs/pg_alpine.rootfs.tar | grep -E 'vector\.control$|vector--.\.sql$' | head
-       -> ./usr/share/postgresql16/extension/vector.control
-          (vector--0.8.0.sql присутствует; версионные sql-файлы соответствуют расширению)
+       -> ./usr/share/postgresql16/extension/vector.control (versioned vector--0.8.0.sql
+          is present in the same dir)
   [OK] docker run --rm multica-pg-alpine:local sh -c 'strings /usr/lib/postgresql/bin/postgres | grep -i musl || ldd --version'
        -> /lib/ld-musl-x86_64.so.1 loader, "PostgreSQL 16.14 on x86_64-alpine-linux-musl"
   [OK] docker run -d --user postgres --name pgtest multica-pg-alpine:local
@@ -107,32 +79,10 @@ PG-ALPINE SELF-CHECK RESULTS (green, exact commands from the 2026-12-30 spec):
        psql -U postgres -d multica -c 'CREATE EXTENSION IF NOT EXISTS vector;' -> CREATE EXTENSION
        SELECT pg_extension -> vector | 0.8.0
 
-STATIC/GO CHECK (server already a static musl build):
-  docker run --rm --entrypoint sh multica-server:local -c 'ldd /app/server'
-  -> /lib/ld-musl-x86_64.so.1: /app/server: Not a valid dynamic program
-     (CGO_ENABLED=0, statically linked; no C toolchain/glibc needed under WSL1)
-
-FUNCTIONAL SMOKE CHECK (done in Docker before export):
-  - pgvector/pgvector:pg17: CREATE EXTENSION vector; -> CREATE EXTENSION (vector 1.0.0)
-  - multica-pg-alpine:local: initdb + postgres + CREATE EXTENSION vector -> vector 0.8.0
-  - multica-server:local with DATABASE_URL to pgvector + JWT_SECRET:
-    migrations applied, GET /health -> {"status":"ok",...}
-  - multica-web:local with REMOTE_API_URL=http://backend:8080:
-    Next.js ready, GET / -> HTTP/1.1 200 OK
-
-SOURCE BUILD COMMANDS (reproducibility):
-  git clone --depth 1 https://github.com/multica-ai/multica.git
-  docker build -f Dockerfile     -t multica-server:local .
-  docker build -f Dockerfile.web -t multica-web:local .
-  docker pull pgvector/pgvector:pg17
+SOURCE / BUILD (reproducibility):
   docker build -t multica-pg-alpine:local ./pg-alpine   # Dockerfile variant B (Alpine 3.20, postgresql16, pgvector v0.8.0)
-  for img in multica-server:local multica-web:local pgvector/pgvector:pg17 multica-pg-alpine:local; do
-    name=$(echo "$img" | tr ':/' '__')
-    id=$(docker create "$img")
-    docker export "$id" -o "rootfs/$name.rootfs.tar"
-    docker rm "$id" >/dev/null
-  done
-  # pg_alpine export keeps the exact spec name:
   id=$(docker create multica-pg-alpine:local)
   docker export "$id" -o "rootfs/pg_alpine.rootfs.tar"
   docker rm "$id" >/dev/null
+  split -b 90m rootfs/pg_alpine.rootfs.tar rootfs/pg_alpine.rootfs.tar.part
+  # parts renamed to pg_alpine.rootfs.tar.part01..07 (exact spec names)

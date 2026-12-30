@@ -1,7 +1,7 @@
-# Run from the directory containing rootfs\ (or pass -Root).
+# Run from the directory containing rootfs\ (or pass -Root). Only pg_alpine remains.
 param([string]$Root = ".")
 $ErrorActionPreference = "Stop"
-foreach ($base in "multica_server_local", "multica_web_local", "pgvector_pgvector_pg17") {
+foreach ($base in "pg_alpine") {
     $out = Join-Path $Root "rootfs\$base.rootfs.tar"
     $fs = [System.IO.File]::OpenWrite($out)
     try {
